@@ -1,0 +1,13 @@
+.git
+.github
+.gitignore
+.idea
+.claude
+**/__pycache__
+**/*.pyc
+Dockerfile
+docker-compose.yml
+.dockerignore
+# 本地密钥与临时海报不进镜像
+web/settings.local.json
+海报/

@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>毛大校友群 · 王者荣耀内战战绩</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{{ url_for('static', filename='loaders.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='date-strip.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <!-- Uiverse.io loader 模板（样式见 static/loaders.css），由 app.js 按需克隆到各个等待位置 -->
+  <template id="tpl-spinner"><!-- by Codecite -->
+    <div class="spinner-container"><div class="spinner"><div class="spinner"><div class="spinner"><div class="spinner"><div class="spinner"><div class="spinner"></div></div></div></div></div></div></div>
+  </template>
+  <template id="tpl-bars"><!-- by ClawHack1 -->
+    <div class="loader-bars"><div class="loader-inner">
+      <div class="loader-block"></div><div class="loader-block"></div><div class="loader-block"></div><div class="loader-block"></div>
+      <div class="loader-block"></div><div class="loader-block"></div><div class="loader-block"></div><div class="loader-block"></div>
+    </div></div>
+  </template>
+  <template id="tpl-dots"><!-- by Shoh2008 -->
+    <div class="lds-ellipsis"><div></div><div></div><div></div><div></div></div>
+  </template>
+  <template id="tpl-text"><!-- by omar-alghaish -->
+    <div class="text-loader">loading...</div>
+  </template>
+
+  <!-- 首屏加载 -->
+  <div id="boot" class="boot"><span data-loader="text" class="ld ld-xl"></span></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="bar"></span>
+      <div>
+        <h1>毛大校友群 · 王者荣耀内战战绩</h1>
+        <p id="range" class="muted">—</p>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="s-matches">-</b><span>累计场次</span></div>
+      <div class="stat"><b id="s-players">-</b><span>出场玩家</span></div>
+      <div class="stat"><b id="s-qualified">-</b><span>正式上榜</span></div>
+    </div>
+    <button type="button" id="settings-btn" class="ghost icon-btn" title="识别接口设置">
+      ⚙ 识别设置<span id="settings-dot" class="dot" hidden></span>
+    </button>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <div class="tabs-inner">
+      <button type="button" class="tab active" data-tab="ranking" role="tab">★ 排行榜</button>
+      <button type="button" class="tab" data-tab="entry" role="tab">＋ 录入战绩<span id="pending-badge" class="count" hidden>0</span></button>
+      <button type="button" class="tab" data-tab="archive" role="tab">▤ 截图归档</button>
+    </div>
+  </nav>
+
+  <main>
+    <!-- 排行榜 -->
+    <section id="tab-ranking" class="panel">
+      <!-- 比赛日选择条：改编自 Uiverse.io juyi_2230/hot-moth-33（样式与授权见 static/date-strip.css） -->
+      <div class="meeting-card">
+        <div class="header">
+          <div class="title">比赛日</div>
+          <button type="button" class="date-selector" id="month-selector" title="回到最新比赛日">
+            <span id="month-label">—</span>
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
+              <path fill-rule="evenodd" d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708z"></path>
+            </svg>
+          </button>
+        </div>
+        <div class="calls-info">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
+            <path d="M3.5 0a.5.5 0 0 1 .5.5V1h8V.5a.5.5 0 0 1 1 0V1h1a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h1V.5a.5.5 0 0 1 .5-.5zM1 4v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V4H1z"></path>
+          </svg>
+          <span id="ranking-meta">—</span>
+        </div>
+        <div class="date-nav-and-indicators" id="date-scroll">
+          <div class="date-nav-container" id="ranking-dates"></div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <span class="muted small">点选比赛日，查看截至当天的累计排行。</span>
+        <div class="toolbar-actions">
+          <label class="check"><input type="checkbox" id="show-all"> 显示未上榜玩家</label>
+          <button type="button" id="poster-btn" class="gold">🎨 生成卡通海报</button>
+          <button type="button" id="view-img-btn" class="ghost">查看排行榜图片</button>
+          <a id="download-img" class="btn ghost" download>下载图片</a>
+          <button type="button" id="regen-btn" class="ghost">重新生成</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <span id="ranking-loading" data-loader="dots" class="ld ld-lg float" hidden></span>
+        <table id="rank-table" class="rank-table">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="muted small">上榜条件：游戏数 &gt; 5（至少 6 场）。排名按未四舍五入的场均评分降序，同分依次比较 MVP 率、游戏数。点击列名可以临时按该列排序，再点一次切换升降序。</p>
+    </section>
+
+    <!-- 录入战绩 -->
+    <section id="tab-entry" class="panel" hidden>
+      <ol class="stepper">
+        <li><b>1</b>上传截图</li>
+        <li><b>2</b>点“识别”</li>
+        <li><b>3</b>核对并登记</li>
+      </ol>
+      <div id="setup-banner" class="banner" hidden>
+        <span>还没有配置识别接口：识别截图前需要先填写 API Key（推荐合作厂商云链API）。</span>
+        <button type="button" id="banner-settings" class="gold">去设置</button>
+      </div>
+
+      <div class="card">
+        <h2>1. 上传截图</h2>
+        <p class="muted">截图会存到 <code>战绩截图/比赛日期/</code>。日期选错也没关系，登记时会按截图里的实际时间自动归档。</p>
+        <form id="upload-form">
+          <label class="field">
+            <span>比赛日期</span>
+            <input type="date" id="match-date" value="{{ today }}" required>
+          </label>
+          <label id="drop" class="drop">
+            <input type="file" id="file-input" accept=".jpg,.jpeg,.png,.webp" multiple hidden>
+            <strong>拖拽截图到这里，或点击选择</strong>
+            <span class="muted">支持 jpg / png / webp，可多选</span>
+          </label>
+          <div id="preview" class="thumbs"></div>
+          <div class="actions">
+            <button type="button" id="clear-btn" class="ghost" disabled>清空</button>
+            <button type="submit" id="upload-btn" class="gold" disabled>上传</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>2. 待识别截图</h2>
+          <span id="pending-count" class="muted"></span>
+        </div>
+        <p class="muted">点截图上的“识别”，模型读完后会弹出核对窗口，确认无误再登记，登记后排行榜自动更新。</p>
+        <div id="pending-list" class="thumbs"></div>
+        <p id="pending-empty" class="empty">暂时没有待识别的截图，先在上面上传吧。</p>
+      </div>
+    </section>
+
+    <!-- 截图归档 -->
+    <section id="tab-archive" class="panel" hidden>
+      <div class="card">
+        <h2>截图归档</h2>
+        <p class="muted">按比赛日期存放在 <code>战绩截图/日期/</code>，点击缩略图查看原图。</p>
+        <div id="archive"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 卡通海报 -->
+  <div id="poster-modal" class="modal" hidden>
+    <div class="modal-box poster-box">
+      <div class="modal-head">
+        <h2>生成卡通海报</h2>
+        <span id="poster-date" class="badge ready"></span>
+        <button type="button" class="close" id="poster-close" aria-label="关闭">×</button>
+      </div>
+      <p class="muted">AI 负责画卡通选手、本命英雄和热闹的背景，标题、排行榜和数据由程序精确排版，数字和排行榜完全一致。每次“画一张”都会调用画图模型并扣费，只改台词不用重画。海报在服务器上只保留 10 分钟，满意请及时下载。</p>
+      <div class="poster-body">
+        <form id="poster-form" class="poster-form">
+          <label class="field col">
+            <span>选手（从当天排行中选择）</span>
+            <select id="poster-player"></select>
+          </label>
+          <label class="field col">
+            <span>本命英雄</span>
+            <input id="poster-hero" maxlength="20" placeholder="例如：百里守约">
+          </label>
+          <div class="field col">
+            <span>风格</span>
+            <div class="seg" id="poster-style">
+              <label><input type="radio" name="poster-style" value="cute"><span>可爱</span></label>
+              <label><input type="radio" name="poster-style" value="funny"><span>搞笑</span></label>
+              <label><input type="radio" name="poster-style" value="both" checked><span>可爱 + 搞笑</span></label>
+            </div>
+          </div>
+          <label class="field col">
+            <span>台词（留空则由 AI 自动想一句）</span>
+            <div class="row">
+              <input id="poster-quote" maxlength="40" placeholder="例如：Peanut虽然低调，但一枪一个小朋友！">
+              <button type="button" id="poster-plan-btn" class="ghost">AI 想一句</button>
+            </div>
+          </label>
+          <div class="actions">
+            <button type="button" id="poster-recompose-btn" class="ghost" disabled title="沿用上一张插画，只更新台词和英雄名，不扣费">只改台词重新排版</button>
+            <button type="submit" id="poster-gen-btn" class="gold">画一张海报</button>
+          </div>
+        </form>
+        <div class="poster-preview">
+          <span id="poster-loading" data-loader="dots" class="ld ld-lg float" hidden></span>
+          <img id="poster-img" alt="海报预览" hidden>
+          <p id="poster-empty" class="empty">选好选手和英雄后点“画一张海报”，大约需要 30～90 秒。</p>
+          <div class="actions" id="poster-actions" hidden>
+            <a id="poster-download" class="btn gold-btn" download>下载海报</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 识别接口设置 -->
+  <div id="settings-modal" class="modal" hidden>
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2>识别接口设置</h2>
+        <span id="settings-status" class="badge pending">未配置</span>
+        <button type="button" class="close" id="settings-close" aria-label="关闭">×</button>
+      </div>
+      <p class="muted">识别截图需要一个能看图的大模型接口。推荐合作厂商<b class="gold-text">云链API</b>：先订阅并创建令牌（API Key），再回来填写。也支持任意 OpenAI 协议或 Anthropic 协议的接口。Key 只保存在本机 <code>web/settings.local.json</code>，不会提交到 Git。</p>
+      <form id="settings-form" class="settings-grid">
+        <label class="field col">
+          <span>服务商</span>
+          <select id="set-provider"></select>
+        </label>
+        <label class="field col">
+          <span>接口协议</span>
+          <select id="set-protocol"></select>
+        </label>
+        <label class="field col wide">
+          <span>接口地址</span>
+          <input id="set-base" type="url" placeholder="https://api.syixn.com" required>
+        </label>
+        <label class="field col wide">
+          <span>API Key</span>
+          <input id="set-key" type="password" autocomplete="off" placeholder="粘贴 API Key">
+        </label>
+        <div class="field col wide">
+          <span>识别模型（需能看图）</span>
+          <div class="row">
+            <input id="set-model" list="model-options" placeholder="claude-opus-5-5" required>
+            <button type="button" class="ghost fetch-models" data-target="set-model" data-purpose="chat">获取模型列表</button>
+          </div>
+          <datalist id="model-options"></datalist>
+        </div>
+        <div class="model-picker wide4" id="picker-set-model" hidden></div>
+        <div class="section-title wide4">
+          <b>图片生成（卡通海报）</b>
+          <span class="muted">需要支持 OpenAI 图片接口 <code>/v1/images/generations</code> 的模型，如云链API 的 gpt-image-2</span>
+        </div>
+        <label class="check wide4"><input type="checkbox" id="img-share" checked> 与上面的识别接口共用地址和 API Key</label>
+        <label class="field col wide img-own">
+          <span>画图接口地址</span>
+          <input id="img-base" type="url" placeholder="https://api.syixn.com">
+        </label>
+        <label class="field col wide img-own">
+          <span>画图 API Key</span>
+          <input id="img-key" type="password" autocomplete="off" placeholder="粘贴 API Key">
+        </label>
+        <div class="field col wide">
+          <span>画图模型</span>
+          <div class="row">
+            <input id="img-model" placeholder="gpt-image-2">
+            <button type="button" class="ghost fetch-models" data-target="img-model" data-purpose="image">获取模型列表</button>
+          </div>
+        </div>
+        <div class="model-picker wide4" id="picker-img-model" hidden></div>
+        <div class="actions wide4">
+          <a id="signup-link" class="link-btn" href="https://api.syixn.com/" target="_blank" rel="noopener">前往云链API订阅 / 获取 Key ↗</a>
+          <span class="spacer"></span>
+          <button type="button" id="test-btn" class="ghost">测试连接</button>
+          <button type="submit" id="save-btn" class="gold">保存设置</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 上传 / 重算 遮罩 -->
+  <div id="overlay" class="overlay" hidden>
+    <div class="overlay-box">
+      <div id="overlay-loader" class="overlay-loader"></div>
+      <p id="overlay-text">处理中…</p>
+      <p id="overlay-timer" class="overlay-timer" hidden></p>
+    </div>
+  </div>
+
+  <!-- 识别结果核对 -->
+  <div id="review" class="review" hidden>
+    <div class="review-box">
+      <div class="review-head">
+        <h2>核对识别结果</h2>
+        <span id="review-file" class="muted"></span>
+        <button type="button" class="close" id="review-close" aria-label="关闭">×</button>
+      </div>
+      <div class="review-body">
+        <div class="review-img">
+          <span id="review-img-loading" data-loader="dots" class="ld ld-lg float"></span>
+          <img id="review-img" alt="原图">
+        </div>
+        <form id="review-form" class="review-form">
+          <div class="meta-grid">
+            <label class="field col"><span>比赛日期</span><input name="date" placeholder="YYYY-MM-DD"></label>
+            <label class="field col"><span>开局时间</span><input name="time" placeholder="HH:MM"></label>
+            <label class="field col"><span>对局时长</span><input name="duration" placeholder="MM:SS"></label>
+            <label class="field col"><span>顶部结果</span>
+              <select name="result"><option value="胜利">胜利</option><option value="失败">失败</option></select>
+            </label>
+            <label class="field col"><span>左队击杀</span><input name="left_kills" type="number" min="0"></label>
+            <label class="field col"><span>右队击杀</span><input name="right_kills" type="number" min="0"></label>
+          </div>
+          <div class="teams">
+            <table class="team" data-side="左"><caption>左队（蓝）</caption></table>
+            <table class="team" data-side="右"><caption>右队（红）</caption></table>
+          </div>
+          <datalist id="known-names"></datalist>
+          <p id="review-notes" class="notes" hidden></p>
+          <ul id="review-issues" class="issues"></ul>
+          <div class="actions">
+            <button type="button" id="review-cancel" class="ghost">取消</button>
+            <button type="submit" id="review-submit" class="gold">确认登记</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="lightbox" class="lightbox" hidden>
+    <span id="lightbox-loading" data-loader="spinner" class="ld ld-lg float"></span>
+    <img alt="截图">
+  </div>
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
