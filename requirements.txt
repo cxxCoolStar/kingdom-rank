@@ -1,0 +1,5 @@
+flask>=3.0
+pillow>=11.0
+anthropic>=2.17
+openai>=1.86
+fonttools>=4.0
