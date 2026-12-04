@@ -74,6 +74,7 @@
 
 - 本地网页端位于 `web/`（Flask + 原生 HTML/CSS/JS），启动命令为 `python web/app.py`，访问地址为 http://127.0.0.1:5000，默认仅监听本机，可用环境变量 `HOST`、`PORT` 修改。
 - Docker：`Dockerfile`、`docker-compose.yml` 和 `.dockerignore` 位于根目录，用 `docker compose up -d --build` 启动，项目目录挂载到容器 `/app`。镜像不得包含 `web/settings.local.json` 和 `海报/`。字体按“Windows 微软雅黑 → Linux 思源黑体（Noto Sans CJK，ttc 序号 2 为简体）”的顺序查找，缺字时改用备用字体；修改 `统计数据.py` 或 `web/poster.py` 的字体时，要同时保证两种环境都能运行。网页端仅作演示，没有访问控制。
+- 软件包：推送 main 后，`.github/workflows/docker-image.yml` 自动构建 amd64/arm64 镜像并发布到 `ghcr.io/peanut2001/kingdom-rank`。发新版本时修改根目录 `VERSION`（SemVer），工作流会打 `v版本号` 标签并创建 Release；`VERSION` 不变时只更新 `latest` 和提交号标签。
 - 网页负责上传截图并按所选比赛日期归档、显示截图状态（已登记、待识别、未登记）、按日期查看累计排行榜，以及调用 `统计数据.py` 重新生成排行榜。
 - 网页内识别：用户在“识别接口设置”中填写服务商、协议、接口地址、模型和 API Key（保存在 `web/settings.local.json`，已被 Git 忽略，不得提交）。合作厂商为云链API（https://api.syixn.com ，基于 new-api，同时支持 Anthropic `/v1/messages` 与 OpenAI `/v1/chat/completions` 协议）。另支持任意 OpenAI 协议或 Anthropic 协议的接口。`web/recognizer.py` 调用模型识读截图，`web/registry.py` 按本文件规则校验并登记。识读结果必须经用户在核对窗口确认后才写入 CSV，校验错误时禁止登记，统计脚本校验失败时自动回滚。
 - 卡通海报：`web/poster.py` 先用对话模型生成台词、英雄外观和吉祥物描述，再调用 OpenAI 图片接口画无文字插画，最后用 Pillow 排版标题、排行榜、选手数据和台词。数字必须来自 `统计数据.py` 的排名结果，不交给画图模型书写。昵称中主字体缺失的字符自动换用备用字体（需要 fontTools）。图片生成配置保存在 `web/settings.local.json` 的 `image` 字段，可与识别接口共用地址和 Key。海报输出到 `海报/日期/`，该目录已被 Git 忽略，不提交到仓库，用户按需在网页下载。网页服务运行时后台每 10 分钟清理一次，删除超过 10 分钟的海报和插画（`poster.cleanup()`，时长由 `poster.KEEP_SECONDS` 控制）。

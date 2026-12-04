@@ -110,7 +110,16 @@ python web/app.py
 
 ### Docker 部署
 
-在项目根目录运行：
+**直接使用已发布的镜像**（GitHub 软件包，支持 amd64 / arm64）：
+
+```bash
+docker pull ghcr.io/peanut2001/kingdom-rank:latest
+docker run -d --name kingdom-rank -p 5000:5000 ghcr.io/peanut2001/kingdom-rank:latest
+```
+
+镜像由 `.github/workflows/docker-image.yml` 在每次推送 main 时自动构建并发布，内含推送时的全部战绩数据。修改根目录 `VERSION` 后推送会额外打版本标签（如 `v0.1.0`）、创建 Release 并发布同名镜像标签；只更新战绩时仅刷新 `latest` 和提交号标签。
+
+**从源码构建**，在项目根目录运行：
 
 ```bash
 docker compose up -d --build
