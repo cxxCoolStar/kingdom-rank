@@ -3,11 +3,15 @@ from decimal import Decimal
 from pathlib import Path
 import csv
 import re
+import shutil
 import statistics
 
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent
+SCREENSHOT_DIR = "战绩截图"
+RANKING_DIR = "排行榜"
+LATEST_IMAGE = "内战战绩排行榜.png"
 
 
 def read_csv(name):
@@ -102,9 +106,14 @@ def validate(matches, details, rankings):
                 assert entry[0] == row["昵称"] and Decimal(entry[1]) == Decimal(row["评分"])
                 assert (len(entry) > 2 and entry[2] == "M") == bool(int(row["MVP"]))
                 assert match[f"{side}{index}杀敌/死亡/助攻"] == f'{row["杀敌"]}/{row["死亡"]}/{row["助攻"]}'
-        if match["日期"] == "2026-12-03":
-            assert (ROOT / match["原始截图"]).is_file()
-            assert match["原始截图"] == f'战绩截图_{match["日期"]}_{match["时间"].replace(":", "-")}.jpg'
+        if match["原始截图"]:
+            path = Path(match["原始截图"])
+            assert (ROOT / path).is_file(), match["原始截图"]
+            assert path.parent.as_posix() == f'{SCREENSHOT_DIR}/{match["日期"]}', match["原始截图"]
+            assert path.stem == f'战绩截图_{match["日期"]}_{match["时间"].replace(":", "-")}', match["原始截图"]
+            assert all(row["原始截图"] == match["原始截图"] for row in rows)
+        if match["日期"] >= "2026-12-03":
+            assert match["原始截图"]
             assert all(not row["英雄"] and row["英雄识别状态"] == "不统计（已停用）" for row in rows)
     assert sum(int(row["胜利"]) for row in details) == len(matches) * 5
     assert sum(int(row["MVP"]) for row in details) == sum(int(row["胜方MVP"]) + int(row["败方MVP"]) for row in rankings)
@@ -151,7 +160,50 @@ def make_stats_markdown(matches, rankings, details):
     return "\n".join(table)
 
 
-def render(rankings, details):
+# Windows 用微软雅黑；Linux / Docker 用思源黑体（Noto Sans CJK，ttc 中第 2 个字体为简体中文）
+FONT_CANDIDATES = {
+    False: [(Path("C:/Windows/Fonts/msyh.ttc"), 0), (Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"), 2)],
+    True: [(Path("C:/Windows/Fonts/msyhbd.ttc"), 0), (Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"), 2)],
+}
+
+
+def font_file(bold):
+    for path, index in FONT_CANDIDATES[bold]:
+        if path.is_file():
+            return path, index
+    raise FileNotFoundError("找不到中文字体：请安装微软雅黑或 Noto Sans CJK（fonts-noto-cjk）")
+
+
+# 昵称里主字体缺失的符号（如 ⁰）改用备用字体绘制
+FALLBACK_FONTS = [(Path("C:/Windows/Fonts/seguisym.ttf"), 0), (Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"), 0)]
+_cmaps = {}
+
+
+def font_cmap(spec):
+    if spec not in _cmaps:
+        try:
+            from fontTools.ttLib import TTFont
+            _cmaps[spec] = set(TTFont(str(spec[0]), fontNumber=spec[1], lazy=True).getBestCmap() or {})
+        except Exception:
+            _cmaps[spec] = set()
+    return _cmaps[spec]
+
+
+def font_runs(value, bold):
+    """把文字按可用字体切成若干段，返回 [(字体规格, 文字), ...]。"""
+    primary = font_file(bold)
+    order = [primary] + [spec for spec in FALLBACK_FONTS if spec[0].is_file()]
+    runs = []
+    for ch in value:
+        spec = primary if ch.isspace() or ord(ch) in font_cmap(primary) else next((s for s in order if ord(ch) in font_cmap(s)), primary)
+        if runs and runs[-1][0] == spec:
+            runs[-1][1] += ch
+        else:
+            runs.append([spec, ch])
+    return runs
+
+
+def render(rankings, details, target):
     qualified = [row for row in rankings if row["游戏数"] > 5]
     width, row_height, top = 3600, 112, 360
     height = top + row_height * len(qualified) + 220
@@ -160,15 +212,23 @@ def render(rankings, details):
     for y in range(height):
         ratio = y / height
         draw.line((0, y, width, y), fill=(int(12 - ratio * 5), int(30 - ratio * 10), int(53 - ratio * 14)))
-    font_dir = Path("C:/Windows/Fonts")
-
     def font(size, bold=False):
-        return ImageFont.truetype(str(font_dir / ("msyhbd.ttc" if bold else "msyh.ttc")), size)
+        path, index = font_file(bold)
+        return ImageFont.truetype(str(path), size, index=index)
 
     gold, white, muted = "#E8C77C", "#E8EFF8", "#9CB2CC"
 
     def text(x, y, value, size=30, color=white, bold=False, anchor="mm"):
-        draw.text((x, y), str(value), font=font(size, bold), fill=color, anchor=anchor)
+        runs = font_runs(str(value), bold)
+        if len(runs) == 1:
+            draw.text((x, y), str(value), font=font(size, bold), fill=color, anchor=anchor)
+            return
+        fonts = [ImageFont.truetype(str(spec[0]), size, index=spec[1]) for spec, _ in runs]
+        widths = [fnt.getlength(run) for fnt, (_, run) in zip(fonts, runs)]
+        left = {"l": x, "m": x - sum(widths) / 2, "r": x - sum(widths)}[anchor[0]]
+        for fnt, (_, run), w in zip(fonts, runs, widths):
+            draw.text((left, y), run, font=fnt, fill=color, anchor="l" + anchor[1])
+            left += w
 
     draw.rectangle((64, 58, 73, 148), fill=gold)
     text(104, 96, "毛大校友群 · 王者荣耀内战战绩", 60, gold, True, "lm")
@@ -195,8 +255,20 @@ def render(rankings, details):
     foot = top + len(qualified) * row_height
     text(104, foot+55, "排名依据未舍入的场均评分；同分依次按 MVP 率、游戏数降序，再按昵称排序。", 28, muted, False, "lm")
     text(104, foot+105, "历史逐局英雄字段仅作原始记录；不再生成英雄统计。", 28, muted, False, "lm")
-    image.save(ROOT / "内战战绩排行榜.png")
+    image.save(target)
     return width, height
+
+
+def render_daily(details):
+    """每个比赛日生成一张截至当天的累计排行榜，最新一张同时复制为根目录的排行榜图片。"""
+    folder = ROOT / RANKING_DIR
+    folder.mkdir(exist_ok=True)
+    dates = sorted({row["日期"] for row in details})
+    for date in dates:
+        subset = [row for row in details if row["日期"] <= date]
+        size = render(build_rankings(subset), subset, folder / f"内战战绩排行榜_{date}.png")
+    shutil.copyfile(folder / f"内战战绩排行榜_{dates[-1]}.png", ROOT / LATEST_IMAGE)
+    return size, dates
 
 
 def main():
@@ -210,7 +282,7 @@ def main():
         output.append({field: (f4(rank[field]) if isinstance(rank.get(field), Decimal) else rank.get(field, "")) for field in fields})
     write_csv("玩家排名.csv", fields, output)
     (ROOT / "统计结果.md").write_text(make_stats_markdown(matches, rankings, details), encoding="utf-8")
-    width, height = render(rankings, details)
+    (width, height), image_dates = render_daily(details)
     readme_path = ROOT / "README.md"
     readme = readme_path.read_text(encoding="utf-8")
     readme = re.sub(r"尺寸为 \d+ × \d+", f"尺寸为 {width} × {height}", readme)
@@ -226,7 +298,7 @@ def main():
     readme = re.sub(r"(\| \[对局识别\.csv\]\(对局识别\.csv\) \| ).*? \|", rf"\g<1>{len(matches)} 场对局的原始识读数据及第一视角、顶部结果、所在阵营和胜方 |", readme)
     readme = re.sub(r"\n\s*\n\s*\n", "\n\n", readme).rstrip() + "\n"
     readme_path.write_text(readme, encoding="utf-8")
-    print(f"一致性验证通过，共{len(matches)}场，{len(rankings)}人，{len(details)}条记录；正式上榜 {sum(r['游戏数'] > 5 for r in rankings)} 人。排行榜 {width}×{height}。")
+    print(f"一致性验证通过，共{len(matches)}场，{len(rankings)}人，{len(details)}条记录；正式上榜 {sum(r['游戏数'] > 5 for r in rankings)} 人。排行榜 {width}×{height}，已按日期生成 {len(image_dates)} 张累计榜（{RANKING_DIR}/内战战绩排行榜_日期.png）。")
 
 
 if __name__ == "__main__":

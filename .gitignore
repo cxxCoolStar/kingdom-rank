@@ -1,1 +1,6 @@
 /.idea/
+__pycache__/
+*.pyc
+web/settings.local.json
+# 卡通海报按需生成、按需下载，不进仓库
+/海报/

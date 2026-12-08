@@ -1,0 +1,11 @@
+services:
+  kingdom-rank:
+    build: .
+    image: kingdom-rank:latest
+    container_name: kingdom-rank
+    ports:
+      - "5000:5000"
+    # 把项目目录挂进容器：截图、CSV、排行榜、接口设置都直接保存在宿主机，重建容器不丢数据
+    volumes:
+      - ./:/app
+    restart: unless-stopped
