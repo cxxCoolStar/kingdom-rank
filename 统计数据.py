@@ -291,6 +291,7 @@ def main():
         year, month, day = value.split("-")
         return f"{year} 年 {int(month)} 月 {int(day)} 日"
     readme = re.sub(r"本期统计覆盖 \*\*.*?\*\*，逐局数据共 \*\*\d+ 场对局、\d+ 位玩家、\d+ 条玩家出场记录\*\*。正式上榜 \d+ 人，未上榜 \d+ 人。", f"本期统计覆盖 **{cn_date(dates[0])}至 {cn_date(dates[-1])}**，逐局数据共 **{len(matches)} 场对局、{len(rankings)} 位玩家、{len(details)} 条玩家出场记录**。正式上榜 {sum(r['游戏数'] > 5 for r in rankings)} 人，未上榜 {sum(r['游戏数'] <= 5 for r in rankings)} 人。", readme)
+    readme = re.sub(r"玩家排名 CSV 保留全部 \d+ 人统计", f"玩家排名 CSV 保留全部 {len(rankings)} 人统计", readme)
     mvp_total = sum(int(row["MVP"]) for row in details)
     win_mvp_total = sum(int(row["胜利"]) and int(row["MVP"]) for row in details)
     readme = re.sub(r"累计共 \d+ 次 MVP，其中胜方 \d+ 次、败方 \d+ 次。", f"累计共 {mvp_total} 次 MVP，其中胜方 {win_mvp_total} 次、败方 {mvp_total-win_mvp_total} 次。", readme)
