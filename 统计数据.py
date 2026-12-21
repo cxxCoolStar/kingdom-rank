@@ -67,16 +67,16 @@ def build_rankings(details):
             record["场均" + key] = Decimal(total) / count
         rankings.append(record)
 
-    rankings.sort(key=lambda row: (-(row["游戏数"] > 5), -row["场均评分"], -row["MVP率"], -row["游戏数"], row["昵称"]))
+    rankings.sort(key=lambda row: (-(row["游戏数"] >= 8), -row["场均评分"], -row["MVP率"], -row["游戏数"], row["昵称"]))
     eligible_rank = 0
     for row in rankings:
-        if row["游戏数"] > 5:
+        if row["游戏数"] >= 8:
             eligible_rank += 1
             row["排名"] = eligible_rank
             row["排名状态"] = "正式上榜"
         else:
             row["排名"] = ""
-            row["排名状态"] = "场次不足（≤5场）"
+            row["排名状态"] = "场次不足（<8场）"
     return rankings
 
 
@@ -132,15 +132,15 @@ def validate(matches, details, rankings):
 
 
 def make_stats_markdown(matches, rankings, details):
-    qualified = [row for row in rankings if row["游戏数"] > 5]
-    short = [row for row in rankings if row["游戏数"] <= 5]
+    qualified = [row for row in rankings if row["游戏数"] >= 8]
+    short = [row for row in rankings if row["游戏数"] < 8]
     dates = sorted(row["日期"] for row in matches)
     players = len(rankings)
     table = [
         "# 对局统计与排名", "",
         f"累计 **{len(matches)} 场对局、{len(details)} 条玩家出场记录、{players} 个识别昵称**，覆盖 {dates[0]} 至 {dates[-1]}。正式上榜 {len(qualified)} 人，未上榜 {len(short)} 人。", "",
         "## 统计口径", "",
-        "截图默认以龙timenosee为第一视角；顶部显示“胜利”时龙所在阵营获胜，显示“失败”时另一阵营获胜。2026-12-12 的 22:17、23:09、23:28 三场以臭臭我不怕为第一视角，均在左队且顶部显示胜利，胜方均为左队。2026-12-08 22:57 为战报分享截图（不含龙timenosee），按截图直接标注的“我方胜利／敌方失败”判定，我方（左队）计为胜方。MVP 按截图实际标记统计。排名按未舍入场均评分降序，同分依次按 MVP 率、游戏数降序，再按昵称排序。上榜条件：游戏数 > 5（至少6场）；场次不足者保留统计，正式名次留空。英雄不再识别或汇总，历史逐局中已有英雄字段仅作为原始记录保留。", "",
+        "截图默认以龙timenosee为第一视角；顶部显示“胜利”时龙所在阵营获胜，显示“失败”时另一阵营获胜。2026-12-12 的 22:17、23:09、23:28 三场以臭臭我不怕为第一视角，均在左队且顶部显示胜利，胜方均为左队。2026-12-08 22:57 为战报分享截图（不含龙timenosee），按截图直接标注的“我方胜利／敌方失败”判定，我方（左队）计为胜方。MVP 按截图实际标记统计。排名按未舍入场均评分降序，同分依次按 MVP 率、游戏数降序，再按昵称排序。上榜条件：游戏数 ≥ 8（至少8场）；场次不足者保留统计，正式名次留空。英雄不再识别或汇总，历史逐局中已有英雄字段仅作为原始记录保留。", "",
         "## 排名", "",
         "|排名|昵称|游戏数|场均评分|MVP数|胜方MVP|败方MVP|胜场|胜率|排名状态|",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
@@ -166,7 +166,7 @@ def make_stats_markdown(matches, rankings, details):
         ("场均死亡", "场均死亡", lambda value: f"{value:.2f}"),
         ("场均助攻", "场均助攻", lambda value: f"{value:.2f}"),
     ]
-    table.extend(["", "## 单项数据榜（游戏数 > 5）", "", "仅统计正式上榜的玩家；同一单项出现并列第一时全部列出，比较使用未四舍五入的原始统计值。", "", "|项目|领先玩家|数值|", "|---|---|---:|"])
+    table.extend(["", "## 单项数据榜（游戏数 ≥ 8）", "", "仅统计正式上榜的玩家；同一单项出现并列第一时全部列出，比较使用未四舍五入的原始统计值。", "", "|项目|领先玩家|数值|", "|---|---|---:|"])
     for label, value_field, format_value in single_stat_specs:
         best_value = max(row[value_field] for row in qualified)
         leaders = [row["昵称"] for row in qualified if row[value_field] == best_value]
@@ -180,7 +180,7 @@ def make_stats_markdown(matches, rankings, details):
             str(rank["排名"]), rank["昵称"], str(rank["游戏数"]), str(rank["总杀敌"]), str(rank["总死亡"]), str(rank["总助攻"]),
             f'{rank["场均杀敌"]:.2f}', f'{rank["场均死亡"]:.2f}', f'{rank["场均助攻"]:.2f}', rank["排名状态"],
         ]) + "|")
-    table.extend(["", "## 识别说明", "", "昵称、评分、K/D/A、MVP 和胜负按原图记录；同一固定昵称跨场归并。新增截图不进行图片查重，每张均作为新比赛登记，原图按比赛时间命名并见逐局明细。新录入对局不记录英雄。", "", "2026-12-08 22:57 一场由两张战报截图组成（我方胜利方、敌方失败方），第二张顶部重复出现的峰峰688 只登记一次；该图中“超人强”名前带装饰符号，按既有记录归并为“超人强”。", "", "2026-12-09 新增 3 场（22:38、23:01、23:22），龙timenosee 均在右队且顶部胜利，胜方为右。该批新昵称“烂尾的诗”“🍎爱吃香菜🍎”“不知名打野z”首次登记：“🍎爱吃香菜🍎”保留原图左右苹果装饰；“不知名打野z”原文末尾为上标小写 z，主字体缺该字形，转写为普通 z，待本人确认。", "", "2026-12-12 新增 3 场（22:17、23:09、23:28），按用户指定采用臭臭我不怕视角，三场该玩家均在左队且顶部胜利，左队均为胜方。23:09 右队第五位昵称经用户确认为“戔”。新增昵称“幸福一家梓”“东东弗神话”“睿睿我好困”“萌萌航的修狗”“愿意等你的人”按原图登记；“梦境注释♡”末尾装饰转写为 ♡，“泡泡酱′”末尾装饰转写为 ′。22:17 的“哎哟喂~~！”沿用既有符号转写。原始来源文件名依次为 59823ea1db6fea66b1f5e6c2e7f26ee4.jpg、b31ca027cf05f3297de5c8479f3e2226.jpg、3ee3ce86aaf1172804df178873386130.jpg，分别归档为同日对应时间的截图文件。", "", "## 数据核验", "", f"- 累计 {len(matches)} 场、{len(details)} 条出场记录、{players} 个昵称、{len(matches)*5} 个玩家胜场；每场10人且5人获胜。", f"- MVP 共 {sum(int(r['MVP']) for r in details)} 次，胜方 {sum(int(r['胜利']) and int(r['MVP']) for r in details)} 次、败方 {sum(not int(r['胜利']) and int(r['MVP']) for r in details)} 次。", "- 玩家场数、胜场、MVP、K/D/A 汇总均由逐局记录重算；每队击杀数与截图顶部比分一致。", "- 历史胜负核验修正：2026-11-27 21:05（截图268）龙在左队且顶部胜利，胜方左；23:57（截图276）龙在右队且顶部失败，胜方左。", "- 历史昵称“哎呦喂~~！”与“哎哟喂~~！”分别保留，未合并。", ""])
+    table.extend(["", "## 识别说明", "", "昵称、评分、K/D/A、MVP 和胜负按原图记录；同一固定昵称跨场归并。新增截图不进行图片查重，每张均作为新比赛登记，原图按比赛时间命名并见逐局明细。新录入对局不记录英雄。", "", "2026-12-16 新增 3 场（21:46、22:15、22:40），按龙timenosee视角判定：21:46 顶部胜利且龙在右队，右队获胜；22:15 顶部失败且龙在右队，左队获胜；22:40 顶部失败且龙在左队，右队获胜。截图未显示对局时长，登记为“截图未显示”。", "", "2026-12-08 22:57 一场由两张战报截图组成（我方胜利方、敌方失败方），第二张顶部重复出现的峰峰688 只登记一次；该图中“超人强”名前带装饰符号，按既有记录归并为“超人强”。", "", "2026-12-09 新增 3 场（22:38、23:01、23:22），龙timenosee 均在右队且顶部胜利，胜方为右。该批新昵称“烂尾的诗”“🍎爱吃香菜🍎”“不知名打野z”首次登记：“🍎爱吃香菜🍎”保留原图左右苹果装饰；“不知名打野z”原文末尾为上标小写 z，主字体缺该字形，转写为普通 z，待本人确认。", "", "2026-12-12 新增 3 场（22:17、23:09、23:28），按用户指定采用臭臭我不怕视角，三场该玩家均在左队且顶部胜利，左队均为胜方。23:09 右队第五位昵称经用户确认为“戔”。新增昵称“幸福一家梓”“东东弗神话”“睿睿我好困”“萌萌航的修狗”“愿意等你的人”按原图登记；“梦境注释♡”末尾装饰转写为 ♡，“泡泡酱′”末尾装饰转写为 ′。22:17 的“哎哟喂~~！”沿用既有符号转写。原始来源文件名依次为 59823ea1db6fea66b1f5e6c2e7f26ee4.jpg、b31ca027cf05f3297de5c8479f3e2226.jpg、3ee3ce86aaf1172804df178873386130.jpg，分别归档为同日对应时间的截图文件。", "", "## 数据核验", "", f"- 累计 {len(matches)} 场、{len(details)} 条出场记录、{players} 个昵称、{len(matches)*5} 个玩家胜场；每场10人且5人获胜。", f"- MVP 共 {sum(int(r['MVP']) for r in details)} 次，胜方 {sum(int(r['胜利']) and int(r['MVP']) for r in details)} 次、败方 {sum(not int(r['胜利']) and int(r['MVP']) for r in details)} 次。", "- 玩家场数、胜场、MVP、K/D/A 汇总均由逐局记录重算；每队击杀数与截图顶部比分一致。", "- 历史胜负核验修正：2026-11-27 21:05（截图268）龙在左队且顶部胜利，胜方左；23:57（截图276）龙在右队且顶部失败，胜方左。", "- 历史昵称“哎呦喂~~！”与“哎哟喂~~！”分别保留，未合并。", ""])
     table.extend(["2026-12-14 用户确认“鹏鹏林腿鹏眼鹏”为“哎哟喂~~！”的小号，历史记录中该小号写作“鹏鹏林鹏鹏”。其 2026-11-25 的 20:45、21:28、21:54、22:17、22:38、22:58 六场（图片编号 261、263、267、266、265、264）已统一归入“哎哟喂~~！”，原始昵称可通过逐局明细中的来源截图核对。", ""])
     table.extend(["", "2026-12-12 补录 2 场（20:48、22:39），2026-12-13 新增 3 场（20:59、21:34、22:08）。五场龙timenosee 均在左队，12 月 13 日 21:34 顶部失败，胜方为右队，其余四场顶部胜利，胜方为左队。新昵称“Zouoez2-4”“綑綁頭髮”“谢馆秦楼”按原图登记。“哎哟喂~~！”“孤刃赴长夜_”“梦境注释♡”沿用既有装饰符号转写。", "", "|日期|时间|来源文件名|归档截图|", "|---|---|---|---|"])
     for date, time, source in [
@@ -212,6 +212,37 @@ def make_stats_markdown(matches, rankings, details):
     ]:
         path = f"战绩截图/2026-12-11/战绩截图_2026-12-11_{time.replace(':', '-')}.png"
         table.append(f"|2026-12-11|{time}|{source}|[{Path(path).name}]({path})|")
+    table.extend([
+        "", "2026-12-19 新增 5 场（21:51、22:11、22:29、22:47、23:13），编号 328–332，共新增 50 条玩家记录。五场顶部均为胜利，按龙timenosee所在阵营判定，21:51 右队获胜，其余四场左队获胜。新增昵称为“蓝忘机要午睡”“会来的不要急”“✪怒拿狗头✪”“只抓猪打”“沐雨灬晨枫”“俺不中嘞”。“✪怒拿狗头✪”两侧的圆圈星形装饰转写为 ✪，“峡谷牧羊人⁰”沿用既有写法。每场双方均显示 MVP 标记，新增英雄字段留空并标记停用。", "",
+        "|日期|时间|来源文件名|归档截图|", "|---|---|---|---|",
+    ])
+    for time, source in [
+        ("21:51", "468aa3ec113fdf6fe3cb5b8901e1177e.jpg"),
+        ("22:11", "b7c34e130531787850c0ce281b78b2f2.jpg"),
+        ("22:29", "6fe48179d3664fa9c6ee9f0e41882c03.jpg"),
+        ("22:47", "dfc97f322185d606d0cb57a28b4e4ee3.jpg"),
+        ("23:13", "a9bb1545a095162fad888253df0b356a.jpg"),
+    ]:
+        path = f"战绩截图/2026-12-19/战绩截图_2026-12-19_{time.replace(':', '-')}.jpg"
+        table.append(f"|2026-12-19|{time}|{source}|[{Path(path).name}]({path})|")
+    table.extend([
+        "", "2026-12-18 补录 10 场（19:44、20:07、20:38、20:56、21:14、21:31、21:52、22:14、22:40、23:04），编号 333–342，共新增 100 条玩家记录。十场龙timenosee均在左队，19:44、20:07、20:38、20:56、21:14、23:04 顶部胜利，左队获胜，其余四场顶部失败，右队获胜。新增昵称“寒·烬”“我就再吃一粒”按原图登记，“寒·烬”中间点使用可读字符 · 转写。19:44、20:07 的昵称末字经放大核对为“粒”，沿用原图登记。原图保留 JPG 或 PNG 格式，英雄字段留空并标记停用。", "",
+        "|日期|时间|来源文件名|归档截图|", "|---|---|---|---|",
+    ])
+    for time, source in [
+        ("19:44", "2237f4ab7760dcff13904996305ccab7.jpg"),
+        ("20:07", "b151e3e75d1212779fc7ce73bbc49e74.jpg"),
+        ("20:38", "0f4bea98898b4aae9e623588a455c71d.jpg"),
+        ("20:56", "d216a35cdf4837696521701ecd12750b.png"),
+        ("21:14", "329cb8f0f90fb4d7b6176149b4b363f6.png"),
+        ("21:31", "cb24dc23e8bdb16717979820707a2f46.jpg"),
+        ("21:52", "36d5ed1f961bbcbd767475e32763411a.jpg"),
+        ("22:14", "f1e0dd490334281b2420268550acaab5.jpg"),
+        ("22:40", "e4d9b2b5e9874efa7d349007e7513ad2.jpg"),
+        ("23:04", "5b9a79442c766ff03098c438ab546235.jpg"),
+    ]:
+        path = f"战绩截图/2026-12-18/战绩截图_2026-12-18_{time.replace(':', '-')}{Path(source).suffix}"
+        table.append(f"|2026-12-18|{time}|{source}|[{Path(path).name}]({path})|")
     table.append("")
     return "\n".join(table)
 
@@ -260,7 +291,7 @@ def font_runs(value, bold):
 
 
 def render(rankings, details, target):
-    qualified = [row for row in rankings if row["游戏数"] > 5]
+    qualified = [row for row in rankings if row["游戏数"] >= 8]
     width, row_height, top = 3600, 112, 360
     height = top + row_height * len(qualified) + 220
     image = Image.new("RGB", (width, height))
@@ -290,7 +321,7 @@ def render(rankings, details, target):
     text(104, 96, "毛大校友群 · 王者荣耀内战战绩", 60, gold, True, "lm")
     dates = sorted(row["日期"] for row in details)
     text(104, 178, f"{dates[0]} — {dates[-1]}    累计 {len(set(row['图片编号'] for row in details))} 场 · {len(rankings)} 位玩家 · {len(details)} 条出场记录", 30, muted, False, "lm")
-    text(104, 232, f"上榜条件：游戏数 > 5（至少6场）    上榜 {len(qualified)} 人 · 未上榜 {len(rankings)-len(qualified)} 人", 30, white, False, "lm")
+    text(104, 232, f"上榜条件：游戏数 ≥ 8（至少8场）    上榜 {len(qualified)} 人 · 未上榜 {len(rankings)-len(qualified)} 人", 30, white, False, "lm")
     columns = [("排名", 110), ("昵称", 390), ("游戏数", 850), ("场均评分", 1080), ("MVP数", 1300), ("胜方MVP", 1520), ("败方MVP", 1740), ("胜率", 1980), ("总杀敌", 2200), ("总死亡", 2420), ("总助攻", 2640), ("场均杀敌／死亡／助攻", 3100)]
     draw.rectangle((64, 292, width-64, top), fill="#183653")
     for title, x in columns:
@@ -346,7 +377,7 @@ def main():
     def cn_date(value):
         year, month, day = value.split("-")
         return f"{year} 年 {int(month)} 月 {int(day)} 日"
-    readme = re.sub(r"本期统计覆盖 \*\*.*?\*\*，逐局数据共 \*\*\d+ 场对局、\d+ 位玩家、\d+ 条玩家出场记录\*\*。正式上榜 \d+ 人，未上榜 \d+ 人。", f"本期统计覆盖 **{cn_date(dates[0])}至 {cn_date(dates[-1])}**，逐局数据共 **{len(matches)} 场对局、{len(rankings)} 位玩家、{len(details)} 条玩家出场记录**。正式上榜 {sum(r['游戏数'] > 5 for r in rankings)} 人，未上榜 {sum(r['游戏数'] <= 5 for r in rankings)} 人。", readme)
+    readme = re.sub(r"本期统计覆盖 \*\*.*?\*\*，逐局数据共 \*\*\d+ 场对局、\d+ 位玩家、\d+ 条玩家出场记录\*\*。正式上榜 \d+ 人，未上榜 \d+ 人。", f"本期统计覆盖 **{cn_date(dates[0])}至 {cn_date(dates[-1])}**，逐局数据共 **{len(matches)} 场对局、{len(rankings)} 位玩家、{len(details)} 条玩家出场记录**。正式上榜 {sum(r['游戏数'] >= 8 for r in rankings)} 人，未上榜 {sum(r['游戏数'] < 8 for r in rankings)} 人。", readme)
     readme = re.sub(r"玩家排名 CSV 保留全部 \d+ 人统计", f"玩家排名 CSV 保留全部 {len(rankings)} 人统计", readme)
     mvp_total = sum(int(row["MVP"]) for row in details)
     win_mvp_total = sum(int(row["胜利"]) and int(row["MVP"]) for row in details)
@@ -355,7 +386,7 @@ def main():
     readme = re.sub(r"(\| \[对局识别\.csv\]\(对局识别\.csv\) \| ).*? \|", rf"\g<1>{len(matches)} 场对局的原始识读数据及第一视角、顶部结果、所在阵营和胜方 |", readme)
     readme = re.sub(r"\n\s*\n\s*\n", "\n\n", readme).rstrip() + "\n"
     readme_path.write_text(readme, encoding="utf-8")
-    print(f"一致性验证通过，共{len(matches)}场，{len(rankings)}人，{len(details)}条记录；正式上榜 {sum(r['游戏数'] > 5 for r in rankings)} 人。排行榜 {width}×{height}，已按日期生成 {len(image_dates)} 张累计榜（{RANKING_DIR}/内战战绩排行榜_日期.png）。")
+    print(f"一致性验证通过，共{len(matches)}场，{len(rankings)}人，{len(details)}条记录；正式上榜 {sum(r['游戏数'] >= 8 for r in rankings)} 人。排行榜 {width}×{height}，已按日期生成 {len(image_dates)} 张累计榜（{RANKING_DIR}/内战战绩排行榜_日期.png）。")
 
 
 if __name__ == "__main__":
