@@ -4,6 +4,7 @@ from datetime import date as Date
 from pathlib import Path
 import csv
 import difflib
+import json
 import os
 import re
 import subprocess
@@ -14,6 +15,7 @@ SCREENSHOT_DIR = ROOT / "战绩截图"
 MATCH_CSV = ROOT / "对局识别.csv"
 DETAIL_CSV = ROOT / "玩家逐局明细.csv"
 STATS_SCRIPT = ROOT / "统计数据.py"
+HERO_NAMES_FILE = ROOT / "web" / "hero_names.json"
 FIRST_PERSON = "龙timenosee"
 HERO_STATUS = "不统计（已停用）"
 
@@ -80,6 +82,18 @@ def known_names():
     return [name for name, _ in Counter(row["昵称"] for row in details).most_common()]
 
 
+def hero_names():
+    """读取本地维护的王者荣耀英雄名称集合。"""
+    try:
+        data = json.loads(HERO_NAMES_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    names = data.get("heroes", []) if isinstance(data, dict) else []
+    if not isinstance(names, list):
+        return set()
+    return {str(name).strip() for name in names if str(name).strip()}
+
+
 def name_key(name):
     return re.sub(r"[\W_]+", "", name.lower())
 
@@ -113,6 +127,7 @@ def check(draft, relative):
     players = draft.get("players") or []
     names = known_names()
     known = set(names)
+    heroes = hero_names()
     by_key = {}
     for name in names:
         by_key.setdefault(name_key(name), name)
@@ -156,6 +171,8 @@ def check(draft, relative):
         warnings.append("没有勾选任何 MVP，请确认截图中确实没有 MVP 标记")
 
     for name in all_names:
+        if name in heroes:
+            warnings.append(f'昵称“{name}”与英雄名称重合，请回看原图确认是否误识别为英雄名')
         if name in known:
             continue
         guess = by_key.get(name_key(name))
