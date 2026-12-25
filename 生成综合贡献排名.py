@@ -32,7 +32,7 @@ def score_for_game(index, row):
     else:
         participation = Decimal("0.01")
 
-    win_points = Decimal("1") if int(row["胜利"]) else Decimal("0")
+    win_points = Decimal("0.5") if int(row["胜利"]) else Decimal("0")
     mvp_points = Decimal("2") if int(row["胜利"]) and int(row["MVP"]) else (Decimal("1") if int(row["MVP"]) else Decimal("0"))
     rating = Decimal(row["评分"])
     rating_points = Decimal("0")
@@ -126,7 +126,7 @@ def write_markdown(rankings, details):
         "- 第 21 至 40 场参赛分：每场 0.1 分。",
         "- 第 41 至 60 场参赛分：每场 0.05 分。",
         "- 第 61 场起参赛分：每场 0.01 分。",
-        "- 每场胜利：1 分。",
+        "- 每场胜利：0.5 分。",
         "- 胜方 MVP：2 分；败方 MVP：1 分。",
         "- 单场评分达到 10 分：1 分；达到 12 分：再加 1 分。",
         "- 排序依次按综合贡献分、胜率、MVP率、游戏数降序，最后按昵称排序。", "",
